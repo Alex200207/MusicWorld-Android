@@ -1,28 +1,26 @@
 package world.music.recreation;
 
-/**
- * Contrato JNI con libmusicworld.so; los nombres y firmas deben coincidir con C.
- * Uso normal desde el hilo de interfaz: el estado nativo global no tiene bloqueos.
- * Los offsets de memoria y el formato admitido se explican en docs/CODIGO.md.
- */
+/** JNI contract for libmusicworld.so; names and signatures must match C.
+ * Use the UI thread: global native state is not synchronized.
+ * See docs/CODE.md for memory offsets and the supported image format. */
 final class NativeBridge {
     static { System.loadLibrary("musicworld"); }
-    /** Carga la imagen expandida exacta y recibe la carpeta privada de guardado. */
+    /** Load the exact expanded image and the private save directory. */
     static native void boot(byte[] image, String filesFolder);
-    /** Diagnóstico: adelanta hasta 100 ticks de 50 ms; no usar en el bucle visible. */
+    /** Diagnostics: up to 100 synthetic 50 ms ticks; not for normal playback. */
     static native void step(int ticks);
-    /** Un tick WISE con reloj monotónico; es la ruta normal de ejecución. */
+    /** One normal WISE tick using monotonic time. */
     static native void stepWiseTick();
-    /** Excluye del reloj del juego el tiempo que permanece en segundo plano. */
+    /** Exclude time spent in the background from the game clock. */
     static native void setPaused(boolean paused);
-    /** action: 0=pulsar, 1=soltar, 2=mover; x/y pertenecen al lienzo 240 x 378. */
+    /** action: 0=down, 1=up, 2=move; x/y use the 240 x 378 canvas. */
     static native void touch(int action, int x, int y);
-    /** output debe reservar al menos 240 x 378 enteros ARGB. */
+    /** output must contain at least 240 x 378 ARGB integers. */
     static native void pixels(int[] output);
-    /** Extrae y vacía registros [operación, a, b, c, d] de la cola nativa. */
+    /** Return and drain native records [operation, a, b, c, d]. */
     static native int[] audioCommands();
-    /** Copia un rango validado de audio desde la región RO del ejecutable. */
+    /** Copy a validated audio range from the executable RO image. */
     static native byte[] audioData(int pointer, int length);
-    /** [escena, subestado, relojMs, audioSolicitado, posiciónReservada, salir]. */
+    /** [scene, substate, clockMs, requestedAudio, reservedPosition, exit]. */
     static native int[] state();
 }

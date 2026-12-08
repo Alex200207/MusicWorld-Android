@@ -10,10 +10,8 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
-/**
- * Entrada Android: configura la ventana y transmite el ciclo de vida a la vista.
- * La actividad y la vista comparten el hilo de interfaz para serializar JNI.
- */
+/** Android entry point for window setup and view lifecycle.
+ * Activity and view share the UI thread to serialize JNI calls. */
 public final class MainActivity extends Activity {
     private NativeGameView game;
     @Override public void onCreate(Bundle state) {
@@ -30,7 +28,7 @@ public final class MainActivity extends Activity {
         game = new NativeGameView(this); setContentView(game);
         applyImmersiveFullscreen();
     }
-    /** Recupera la superficie de juego al iniciar, reanudar o recuperar el foco. */
+    /** Restore the game surface at startup, resume and focus changes. */
     private void applyImmersiveFullscreen() {
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

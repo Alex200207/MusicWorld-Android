@@ -15,11 +15,9 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Salida Android para las solicitudes originales: MIDI en MediaPlayer,
- * WAV en SoundPool y vibración. Los archivos temporales quedan en caché privada.
- * El hilo de interfaz consume la cola después de cada tick o evento táctil.
- */
+/** Android output for original sound requests: MediaPlayer for MIDI,
+ * SoundPool for WAV, and vibration. Temporary files use private cache storage.
+ * The UI thread drains commands after each tick or touch event. */
 final class NativeAudio {
     private final Context context;
     private final SoundPool effects;
@@ -45,7 +43,7 @@ final class NativeAudio {
             }
         });
     }
-    /** Consume registros completos de cinco enteros y vacía la cola en C. */
+    /** Consume complete five-integer records and drain the native queue. */
     void dispatch() {
         int[] commands = NativeBridge.audioCommands();
         for (int i = 0; i + 4 < commands.length; i += 5) {
@@ -64,7 +62,7 @@ final class NativeAudio {
             } catch (Exception failure) { error = failure.toString(); Log.e("MusicWorldAudio", "Original audio request failed", failure); }
         }
     }
-    /** Resuelve el recurso original por dirección; reutiliza los WAV ya cargados. */
+    /** Resolve original audio by address and reuse cached WAV samples. */
     private void play(int pointer, int length) throws Exception {
         byte[] data = NativeBridge.audioData(pointer, length);
         boolean wav = data.length >= 12 && data[0] == 'R' && data[1] == 'I';
@@ -73,8 +71,8 @@ final class NativeAudio {
         if (wav) {
             Integer id = samples.get(pointer);
             if (id == null) { id = effects.load(file.getPath(), 1); samples.put(pointer, id); }
-            // SoundPool carga de forma asíncrona: reproducir antes de su callback
-            // descartaría el primer efecto solicitado.
+            // SoundPool loads asynchronously; playback before its callback would
+            // discard the first requested effect.
             if (ready.contains(id)) { effects.play(id, volume, volume, 1, 0, 1); wavStarts++; }
             else waiting.put(id, true);
         } else {

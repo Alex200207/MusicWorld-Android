@@ -3,19 +3,19 @@
 .text
 .global pxe_trampoline
 .type pxe_trampoline, %function
-/* Entrada del stub: r0-r3 = argumentos del juego, r12 = índice del servicio.
- * Guardado de 24 bytes: r0@0, r1@4, r2@8, r3@12, índice@16, retorno@20.
- * Los registros que C debe preservar siguen el ABI ARM de 32 bits. */
+/* Stub input: r0-r3 = game arguments, r12 = service index.
+ * Saved 24-byte frame: r0@0, r1@4, r2@8, r3@12, index@16, return@20.
+ * C preserves its callee-saved registers according to the 32-bit ARM ABI. */
 pxe_trampoline:
     push {r0-r3, r12, lr}
-    /* C recibe primero el índice y después los argumentos originales. */
+    /* Pass the service index first, followed by the original arguments. */
     mov r3, r2
     mov r2, r1
     mov r1, r0
     mov r0, r12
     sub sp, sp, #16
-    /* Argumentos adicionales de C: r3 original, pila original y retorno.
-     * Los offsets incluyen los 16 bytes reservados y los 24 del push. */
+    /* Additional C arguments: original r3, original stack and return address.
+     * Offsets include the 16-byte allocation and 24-byte saved frame. */
     ldr r12, [sp, #28]
     str r12, [sp]
     add r12, sp, #40
@@ -24,7 +24,7 @@ pxe_trampoline:
     str r12, [sp, #8]
     bl pxe_service
     add sp, sp, #16
-    /* Sustituir solo r0 por el resultado y volver con interworking ARM/Thumb. */
+    /* Replace only r0 with the result and return with ARM/Thumb interworking. */
     str r0, [sp]
     pop {r0-r3, r12, lr}
     bx lr

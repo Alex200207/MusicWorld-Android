@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-Verifica los recursos y genera dist\MusicWorld-debug.apk.
+Validate resources and generate dist\MusicWorld-debug.apk.
 .DESCRIPTION
-Puede invocarse desde otra carpeta: resuelve la raíz desde este script,
-ejecuta Gradle mediante el wrapper y copia la APK solo si la compilación termina bien.
+Resolve the project root from this script, run the Gradle wrapper, and copy
+the APK only after a successful build.
 #>
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

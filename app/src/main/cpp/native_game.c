@@ -9,16 +9,16 @@
 #include <unistd.h>
 #include <android/log.h>
 
-/* Adaptación de plataforma para esta imagen concreta de Music World.
- * El binario aporta la lógica y los gráficos; este módulo reserva su memoria,
- * reubica los punteros y atiende las llamadas al firmware desde Android.
- * Requiere ARM de 32 bits y llamadas serializadas desde el hilo de interfaz.
- * Véase docs/CODIGO.md para el mapa y los contratos JNI. */
+/* Platform integration for this specific Music World image.
+ * The binary supplies game logic and graphics; this module maps its memory,
+ * relocates pointers and handles firmware service calls through Android.
+ * Requires 32-bit ARM and serialized calls from the UI thread.
+ * See docs/CODE.md for memory layout and JNI contracts. */
 typedef uint32_t u32;
 static uint8_t *ro, *rw;
-/* Una tabla raíz y 128 tablas de 128 slots, cada uno con su stub ARM. */
+/* One root table and 128 tables of 128 slots, each with an ARM stub. */
 static u32 *root_api, *tables, *stubs;
-/* El juego reserva 400 filas; la superficie visible utiliza las primeras 378. */
+/* The game reserves 400 rows; the first 378 are visible. */
 static uint16_t framebuffer[240 * 400];
 static u32 clock_ms;
 static int64_t clock_anchor_ms;
@@ -56,8 +56,8 @@ static void write_clock_struct(u32 destination, u32 ms) {
     out[3] = ms % 1000u;
 }
 
-/* Un reloj monotónico evita saltos por cambios de fecha. El ancla se reajusta
- * al reanudar; la estructura compartida es [hora, minuto, segundo, ms]. */
+/* Monotonic time avoids wall-clock changes. Resume adjusts the anchor;
+ * the shared structure contains [hour, minute, second, millisecond]. */
 static void sync_clock(void) {
     if (!clock_paused) {
         int64_t elapsed = monotonic_ms() - clock_anchor_ms;
@@ -73,8 +73,8 @@ static u32 game_clock(u32 destination) {
     return 0;
 }
 
-/* Observación de cadencia y notas. ran_19576 es una estimación del contador
- * y de las transiciones originales, no una traza de instrucciones ARM. */
+/* Timing and note metrics. ran_19576 estimates activity from counters
+ * and state transitions; it is not an ARM instruction trace. */
 static void track_timing_metrics(int ran_19576) {
     if (!rw) return;
     wise_tick_count++;
@@ -155,13 +155,13 @@ static void track_timing_metrics(int ran_19576) {
     }
 }
 
-/* file es un offset del archivo expandido. No confundirlo con una dirección
- * virtual RW. El bit bajo de la llamada selecciona el modo Thumb. */
+/* file is an expanded-file offset, not a virtual RW address.
+ * The low function-pointer bit selects Thumb mode. */
 static void invoke(u32 file, u32 a, u32 b) {
     ((game_fn)((uintptr_t)ro + file - desc + 1))(a, b, 0, 0);
 }
-/* Java consume esta cola entre llamadas al motor; nunca se encola un registro
- * parcial si se alcanza la capacidad de 1.024 enteros. */
+/* Java drains commands between engine calls. Never enqueue a partial
+ * record when the 1,024-integer buffer is full. */
 static void queue_audio(int op, u32 a, u32 b, u32 c, u32 d) {
     if (audio_count + 5 > 1024) return;
     audio_commands[audio_count++] = op;
@@ -170,8 +170,8 @@ static void queue_audio(int op, u32 a, u32 b, u32 c, u32 d) {
     audio_commands[audio_count++] = (int)c;
     audio_commands[audio_count++] = (int)d;
 }
-/* Las rutas del firmware son UTF-16. Conservar solo el nombre final saneado
- * sitúa todos los guardados bajo files/native-saves, sin rutas /LGAPP externas. */
+/* Firmware paths are UTF-16. Keep only the sanitized final filename
+ * under files/native-saves, without external /LGAPP paths. */
 static void filename(char *out, size_t length, const char *path) {
     char ascii[256]; size_t k = 0;
     const uint16_t *wide = (const uint16_t *)path;
@@ -200,8 +200,8 @@ static u32 open_file(u32 path, int create) {
 }
 
 __attribute__((visibility("hidden")))
-/* ABI de entrada definida en abi_trampoline.S: cuatro argumentos originales,
- * pila del llamador e información de retorno para diagnóstico. */
+/* Entry ABI from abi_trampoline.S: four original arguments,
+ * caller stack and return information for diagnostics. */
 u32 pxe_service(u32 index, u32 a, u32 b, u32 c, u32 d, u32 *stack, u32 caller) {
     u32 group = index / 128 * 4, slot = index % 128 * 4;
     if (++seen[index] <= 2)
@@ -213,12 +213,12 @@ u32 pxe_service(u32 index, u32 a, u32 b, u32 c, u32 d, u32 *stack, u32 caller) {
     }
     if (group == 0xa8) return slot == 4 ? 1 : 0; // no LG status bar
     if (group == 0x1c8) return 0; // display transaction lock
-    if (group == 0x14) return slot == 0xc ? 1 : 0; // Android entrega un tick WISE cada 50 ms.
+    if (group == 0x14) return slot == 0xc ? 1 : 0; // Android delivers one WISE tick every 50 ms.
     if (group == 0x50 && slot == 0xc) {
         sync_clock();
         u32 *time = (u32 *)a;
-        // Contrato de fecha del firmware: año, mes, día, día semanal, h, m, s.
-        // La fecha es fija; el tiempo de juego procede del reloj monotónico.
+        // Firmware date layout: year, month, day, weekday, hour, minute, second.
+        // The date is fixed; game time comes from the monotonic clock.
         time[0] = 2026; time[1] = 12; time[2] = 7; time[3] = 1;
         time[4] = clock_ms / 3600000;
         time[5] = clock_ms / 60000 % 60;
@@ -290,8 +290,8 @@ static void error(JNIEnv *env, const char *message) {
     jclass cls = (*env)->FindClass(env, "java/lang/IllegalStateException");
     (*env)->ThrowNew(env, cls, message);
 }
-/* Carga única por proceso. El SHA se comprueba en Java; aquí se verifican
- * tamaño y firma antes de construir los mapas y la tabla de reubicaciones. */
+/* Load once per process. Java checks SHA-256; native code checks size
+ * and signature before creating memory maps and applying relocations. */
 JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_boot(JNIEnv *env, jclass cls, jbyteArray image, jstring folder) {
     (void)cls;
     if (ro) return;
@@ -300,8 +300,8 @@ JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_boot(JNIEnv *env
     if (len != 8456605) { error(env, "Invalid original image size"); return; }
     uint8_t *blob = (uint8_t *)(*env)->GetByteArrayElements(env, image, NULL);
     if (memcmp(blob, "PXO4", 4)) { (*env)->ReleaseByteArrayElements(env, image, (jbyte *)blob, JNI_ABORT); error(env, "Invalid PXO signature"); return; }
-    // La dirección se solicita como sugerencia, sin MAP_FIXED. Si está ocupada,
-    // se rechaza la carga en lugar de reemplazar memoria ajena al cargador.
+    // Request an address hint without MAP_FIXED. If it is occupied, reject
+    // loading rather than replacing memory owned by another mapping.
     uint8_t *data_map = mmap((void *)0x01000000, 0x800000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (data_map != (void *)0x01000000) {
         if (data_map != MAP_FAILED) munmap(data_map, 0x800000);
@@ -313,8 +313,8 @@ JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_boot(JNIEnv *env
     if (ro == MAP_FAILED) { ro = NULL; error(env, "Cannot map original code"); goto done; }
     memcpy(ro, blob + desc, 0x105060);
     memcpy(rw + 0x1010, blob + 0x105a54, 0x70af04);
-    // Los deltas localizan palabras con punteros. Solo los de base RO reciben
-    // el desplazamiento del mapa; los RW ya usan la dirección fija del original.
+    // Deltas locate pointer words. RO pointers receive the loaded base;
+    // RW pointers already use the original fixed addresses.
     u32 relative = 0, pos = 48, count = ((u32 *)blob)[4];
     for (u32 n = 0; n < count; n++) {
         u32 token = blob[pos++], v = token & 63, extra;
@@ -328,8 +328,8 @@ JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_boot(JNIEnv *env
         u32 *location = relative < 0x105060 ? (u32 *)(ro + relative) : (u32 *)(rw + 0x1010 + relative - 0x105060);
         if (!(token >> 6)) *location += (u32)ro;
     }
-    // Sustituir en memoria el adaptador de reloj del firmware por el reloj
-    // monotónico Android. El asset original no se modifica en disco.
+    // Replace the firmware clock adapter in memory with the Android
+    // monotonic clock. The on-disk asset remains unchanged.
     uint8_t *clock_adapter = ro + 0x1562 - desc;
     uint16_t *clock_thumb = (uint16_t *)clock_adapter;
     clock_thumb[0] = 0x4b01; // ldr r3, [pc, #4], literal is word-aligned
@@ -374,8 +374,8 @@ done:
     (*env)->ReleaseByteArrayElements(env, image, (jbyte *)blob, JNI_ABORT);
 }
 static void run_one_wise_tick(void) {
-    // La rutina original decide qué temporizadores vencen en este tick.
-    // Los campos observados después de ejecutarla se utilizan solo en registros.
+    // The original routine decides which timers expire during this tick.
+    // Fields observed afterward are used only for diagnostic logging.
     u32 before_frame = *(u32 *)(rw + 0x70bec8);
     u32 before_scene = *(u32 *)(rw + 0x70be4c);
     u32 before_sub = *(u32 *)(rw + 0x70be50);
@@ -408,7 +408,7 @@ JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_setPaused(JNIEnv
 }
 JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_step(JNIEnv *env, jclass cls, jint ticks) {
     (void)env; (void)cls;
-    // Diagnóstico con tiempo sintético; la vista usa stepWiseTick() y tiempo real.
+    // Synthetic diagnostic time; the view uses stepWiseTick() and real time.
     for (int i = 0; ro && i < ticks && i < 100; i++) {
         clock_ms += 50;
         clock_anchor_ms = monotonic_ms() - (int64_t)clock_ms;
@@ -424,8 +424,8 @@ JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_touch(JNIEnv *en
 }
 JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_pixels(JNIEnv *env, jclass cls, jintArray output) {
     (void)cls;
-    // El contrato JNI exige 240 x 378 enteros de destino. Convertir RGB565
-    // a ARGB aquí permite presentar la misma imagen en un Bitmap Android.
+    // JNI requires 240 x 378 output integers. Convert RGB565 to ARGB
+    // for display through an Android Bitmap.
     jint *pixels = (*env)->GetIntArrayElements(env, output, NULL);
     for (int i = 0; i < 240 * 378; i++) {
         u32 v = framebuffer[i];

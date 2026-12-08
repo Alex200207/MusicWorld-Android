@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Comprueba la identidad del ejecutable y del logotipo, sin compilar ni abrir el juego.
+Validate the original executable and launcher artwork without building the app.
 #>
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

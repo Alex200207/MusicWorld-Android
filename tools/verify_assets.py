@@ -1,8 +1,7 @@
-"""Comprueba el PXO y el logotipo utilizados por la aplicación.
+"""Validate the original executable and launcher artwork.
 
-Solo utiliza la biblioteca estándar. Los hashes identifican la imagen concreta
-que admite el cargador nativo; no verifican el comportamiento del juego.
-La raíz se resuelve desde este archivo, no desde el directorio de ejecución.
+Uses only the standard library. Hashes identify the image supported by the
+native loader; they do not test gameplay. Paths are relative to this script.
 """
 import hashlib
 from pathlib import Path

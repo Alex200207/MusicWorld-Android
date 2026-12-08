@@ -16,11 +16,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.security.MessageDigest;
 
-/**
- * Presenta el framebuffer original y traduce los eventos Android al ejecutable.
- * Choreographer controla los ticks WISE; onDraw únicamente presenta los píxeles.
- * FULL/ORIG comparten la misma transformación de dibujo y entrada táctil.
- */
+/** Present the original framebuffer and forward Android input to the game.
+ * Choreographer schedules WISE ticks; onDraw only presents the image.
+ * FULL/ORIG use matching display and touch-coordinate transforms. */
 final class NativeGameView extends View {
     private static final String PREFS_NAME = "music_world_ui";
     private static final String KEY_FULLSCREEN_STRETCH = "fullscreen_stretch";
@@ -33,9 +31,9 @@ final class NativeGameView extends View {
     private final RectF toggleRect = new RectF();
     private final int[] pixels = new int[240 * 378];
     private final Bitmap image = Bitmap.createBitmap(240, 378, Bitmap.Config.ARGB_8888);
-    // Cadencia WISE utilizada por el firmware GS290: 50 ms, mediante un evento
-    // de un solo bit (MPEH.fls, WiseApp_Task_Wise.c @ 0x46db7792).
-    // Un repintado de Android no implica un tick adicional del motor original.
+    // GS290 firmware WISE cadence: 50 ms, delivered through a single-bit event
+    // (MPEH.fls, WiseApp_Task_Wise.c @ 0x46db7792).
+    // An Android redraw does not imply another original-engine tick.
     private static final long WISE_TIMER_MS = 50L;
     private static final long WISE_TIMER_NANOS = WISE_TIMER_MS * 1_000_000L;
     private static final long WISE_VSYNC_SNAP_NANOS = WISE_TIMER_NANOS - 2_000_000L;
@@ -87,8 +85,8 @@ final class NativeGameView extends View {
                 long sinceTick = frameTimeNanos - lastWiseTickNanos;
                 if (sinceTick >= WISE_VSYNC_SNAP_NANOS) {
                     lastWiseTickNanos += WISE_TIMER_NANOS;
-                    // Un bloqueo no acumula una ráfaga de ticks: el evento WISE
-                    // pendiente representa una sola señal, no un contador.
+                    // A stall must not create a catch-up burst: a pending WISE event
+                    // represents one signal rather than an accumulating counter.
                     if (frameTimeNanos - lastWiseTickNanos >= WISE_TIMER_NANOS) {
                         lastWiseTickNanos = frameTimeNanos;
                     }
@@ -98,8 +96,8 @@ final class NativeGameView extends View {
                 }
             }
         };
-        // El cargador contiene offsets específicos de esta imagen. Verificarla
-        // antes de JNI evita interpretar otro binario con esas direcciones.
+        // The loader uses offsets specific to this image. Validate it before JNI
+        // so another binary cannot be interpreted using those addresses.
         try (InputStream in = context.getAssets().open("original/MusicWorld.decoded.pxo"); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[16384]; int count;
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
@@ -119,7 +117,7 @@ final class NativeGameView extends View {
         return "v1.0.0";
     }
     private boolean isMenuOverlayVisible() {
-        // Los controles Android se limitan al título y al menú principal.
+        // Android overlays are limited to the title and main menu.
         return currentScene == 1 || currentScene == 2;
     }
     @Override protected void onDraw(Canvas canvas) {
@@ -203,8 +201,8 @@ final class NativeGameView extends View {
                 return true;
             }
         }
-        // Inversa exacta del rectángulo de presentación: también cubre FULL,
-        // donde ancho y alto pueden utilizar escalas distintas.
+        // Invert the display rectangle, including FULL mode where horizontal
+        // and vertical scales may differ.
         int x = Math.round((event.getX() - left) / scaleX), y = Math.round((event.getY() - top) / scaleY);
         if (x < 0 || x >= 240 || y < 0 || y >= 378) return true;
         if (action == MotionEvent.ACTION_DOWN) NativeBridge.touch(0, x, y);
@@ -212,7 +210,7 @@ final class NativeGameView extends View {
         else if (action == MotionEvent.ACTION_MOVE) NativeBridge.touch(2, x, y);
         audio.dispatch(); invalidate(); return true;
     }
-    /** Suspende entrada, callbacks, reloj y salida de audio como una unidad. */
+    /** Suspend input, callbacks, clock and audio together. */
     void background() {
         suspended = true;
         lastWiseTickNanos = 0L;
@@ -220,7 +218,7 @@ final class NativeGameView extends View {
         if (initialized) NativeBridge.setPaused(true);
         audio.background();
     }
-    /** Reancla el tiempo y registra una sola cadena de callbacks VSYNC. */
+    /** Reanchor time and register a single VSYNC callback chain. */
     void resume() {
         suspended = false;
         lastWiseTickNanos = 0L;
