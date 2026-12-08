@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(musicworld C ASM)
+add_library(musicworld SHARED native_game.c abi_trampoline.S)
+target_compile_options(musicworld PRIVATE -Wall -Wextra -Werror=implicit-function-declaration)
+target_link_libraries(musicworld log)
