@@ -17,3 +17,5 @@ __pycache__/
 *.zip
 *.log
 dist/
+docs/cleanup.json
+docs/cleanup-backup.json
