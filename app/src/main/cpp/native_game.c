@@ -290,7 +290,43 @@ static void error(JNIEnv *env, const char *message) {
     jclass cls = (*env)->FindClass(env, "java/lang/IllegalStateException");
     (*env)->ThrowNew(env, cls, message);
 }
-/* Load once per process. Java checks SHA-256; native code checks size
+/* Release one session, including partially initialized sessions. Saved files
+ * remain on disk; their open handles are flushed and closed before unmapping. */
+static void release_session(void) {
+    for (int i = 1; i < 32; i++) {
+        if (files[i]) fclose(files[i]);
+        files[i] = NULL;
+        file_used[i] = 0;
+    }
+    if (stubs && stubs != MAP_FAILED) munmap(stubs, 128 * 128 * 16);
+    stubs = NULL;
+    free(tables); tables = NULL;
+    free(root_api); root_api = NULL;
+    if (ro && ro != MAP_FAILED) munmap(ro, 0x106000);
+    ro = NULL;
+    if (rw && rw != MAP_FAILED) munmap(rw, 0x800000);
+    rw = NULL;
+
+    memset(framebuffer, 0, sizeof(framebuffer));
+    memset(seen, 0, sizeof(seen));
+    memset(audio_commands, 0, sizeof(audio_commands));
+    memset(note_spawn_logged, 0, sizeof(note_spawn_logged));
+    memset(note_spawn_ms, 0, sizeof(note_spawn_ms));
+    clock_ms = 0; clock_anchor_ms = 0; clock_paused = 0;
+    wise_tick_count = 0; frame_19576_count = 0;
+    prev_scene = 0xffffffffu; prev_substate = 0xffffffffu;
+    state_enter_ms = 0; state_enter_ticks = 0; state_enter_frames = 0;
+    heartbeat_ms = 0; heartbeat_ticks = 0; heartbeat_frames = 0;
+    tracked_song_start = 0; note_hit_logs = 0;
+    audio_count = 0; audio_playing = 0; audio_position = 0; exit_requested = 0;
+    vibration_enabled = 0; vibration_strength = 100;
+    save_root[0] = '\0';
+}
+JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_shutdown(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    release_session();
+}
+/* Load one live session. Java checks SHA-256; native code checks size
  * and signature before creating memory maps and applying relocations. */
 JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_boot(JNIEnv *env, jclass cls, jbyteArray image, jstring folder) {
     (void)cls;
@@ -372,6 +408,7 @@ JNIEXPORT void JNICALL Java_world_music_recreation_NativeBridge_boot(JNIEnv *env
     invoke(0x1582, 0, 0);
 done:
     (*env)->ReleaseByteArrayElements(env, image, (jbyte *)blob, JNI_ABORT);
+    if ((*env)->ExceptionCheck(env)) release_session();
 }
 static void run_one_wise_tick(void) {
     // The original routine decides which timers expire during this tick.
@@ -448,6 +485,10 @@ JNIEXPORT jbyteArray JNICALL Java_world_music_recreation_NativeBridge_audioData(
 }
 JNIEXPORT jintArray JNICALL Java_world_music_recreation_NativeBridge_state(JNIEnv *env, jclass cls) {
     (void)cls;
-    int out[] = {*(int *)(rw + 0x70be4c), *(int *)(rw + 0x70be50), (int)clock_ms, audio_playing, audio_position, exit_requested};
+    int out[] = {0, 0, (int)clock_ms, audio_playing, audio_position, exit_requested};
+    if (rw) {
+        out[0] = *(int *)(rw + 0x70be4c);
+        out[1] = *(int *)(rw + 0x70be50);
+    }
     jintArray result = (*env)->NewIntArray(env, 6); (*env)->SetIntArrayRegion(env, result, 0, 6, out); return result;
 }

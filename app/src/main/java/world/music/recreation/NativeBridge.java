@@ -5,8 +5,10 @@ package world.music.recreation;
  * See docs/CODE.md for memory offsets and the supported image format. */
 final class NativeBridge {
     static { System.loadLibrary("musicworld"); }
-    /** Load the exact expanded image and the private save directory. */
+    /** Initialize a session from the exact expanded image and private save directory. */
     static native void boot(byte[] image, String filesFolder);
+    /** Release session memory and file handles without deleting saved progress. */
+    static native void shutdown();
     /** Diagnostics: up to 100 synthetic 50 ms ticks; not for normal playback. */
     static native void step(int ticks);
     /** One normal WISE tick using monotonic time. */

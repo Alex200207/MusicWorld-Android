@@ -1,7 +1,6 @@
 package world.music.recreation;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -20,8 +19,6 @@ import java.security.MessageDigest;
  * Choreographer schedules WISE ticks; onDraw only presents the image.
  * FULL/ORIG use matching display and touch-coordinate transforms. */
 final class NativeGameView extends View {
-    private static final String PREFS_NAME = "music_world_ui";
-    private static final String KEY_FULLSCREEN_STRETCH = "fullscreen_stretch";
     private final Paint paint = new Paint();
     private final Paint overlayFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint overlayStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -38,10 +35,9 @@ final class NativeGameView extends View {
     private static final long WISE_TIMER_NANOS = WISE_TIMER_MS * 1_000_000L;
     private static final long WISE_VSYNC_SNAP_NANOS = WISE_TIMER_NANOS - 2_000_000L;
     final NativeAudio audio;
-    private final SharedPreferences prefs;
     private final String versionLabel;
     private final float density;
-    private boolean suspended, initialized;
+    private boolean suspended, initialized, closed;
     private boolean fullscreenStretch;
     private boolean togglePressed;
     private int currentScene = -1;
@@ -53,8 +49,8 @@ final class NativeGameView extends View {
     NativeGameView(Context context) {
         super(context); setFocusable(true);
         audio = new NativeAudio(context);
-        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        fullscreenStretch = prefs.getBoolean(KEY_FULLSCREEN_STRETCH, true);
+        // Always start at the original aspect ratio; FULL is session-only.
+        fullscreenStretch = false;
         density = context.getResources().getDisplayMetrics().density;
         versionLabel = resolveVersionLabel(context);
         overlayFillPaint.setStyle(Paint.Style.FILL);
@@ -127,7 +123,12 @@ final class NativeGameView extends View {
         }
         int[] st = NativeBridge.state();
         currentScene = st[0];
-        if (!suspended && st[5] != 0) { ((android.app.Activity)getContext()).finish(); return; }
+        if (!suspended && st[5] != 0) {
+            // Release this session before another Activity can boot in the same process.
+            close();
+            ((android.app.Activity)getContext()).finish();
+            return;
+        }
         NativeBridge.pixels(pixels); image.setPixels(pixels, 0, 240, 0, 0, 240, 378);
         int w = getWidth(), h = getHeight();
         if (fullscreenStretch) {
@@ -188,7 +189,6 @@ final class NativeGameView extends View {
                     togglePressed = false;
                     if (inToggle) {
                         fullscreenStretch = !fullscreenStretch;
-                        prefs.edit().putBoolean(KEY_FULLSCREEN_STRETCH, fullscreenStretch).apply();
                     }
                     invalidate();
                     return true;
@@ -212,6 +212,7 @@ final class NativeGameView extends View {
     }
     /** Suspend input, callbacks, clock and audio together. */
     void background() {
+        if (closed) return;
         suspended = true;
         lastWiseTickNanos = 0L;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
@@ -220,6 +221,7 @@ final class NativeGameView extends View {
     }
     /** Reanchor time and register a single VSYNC callback chain. */
     void resume() {
+        if (closed) return;
         suspended = false;
         lastWiseTickNanos = 0L;
         if (initialized) NativeBridge.setPaused(false);
@@ -229,5 +231,17 @@ final class NativeGameView extends View {
         invalidate();
     }
     void back() { if (initialized) { NativeBridge.touch(0, 16, 360); NativeBridge.touch(1, 16, 360); audio.dispatch(); invalidate(); } }
-    void close() { suspended = true; lastWiseTickNanos = 0L; Choreographer.getInstance().removeFrameCallback(frameCallback); if (initialized) NativeBridge.setPaused(true); audio.close(); }
+    void close() {
+        if (closed) return;
+        closed = true;
+        suspended = true;
+        lastWiseTickNanos = 0L;
+        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        audio.background();
+        audio.close();
+        if (initialized) {
+            initialized = false;
+            NativeBridge.shutdown();
+        }
+    }
 }
