@@ -34,7 +34,9 @@ Loads `original/MusicWorld.decoded.pxo`, validates its SHA-256 and starts the na
 
 FULL uses separate horizontal and vertical scales. ORIG uses a uniform scale and centers the image. Touch events apply the inverse display transform before entering the original coordinate space. The FULL/ORIG overlay consumes its own events and is shown only in title and main-menu scenes.
 
-`background()` removes the frame callback and pauses native time and audio. `resume()` reanchors time and registers one callback chain. `close()` stops callbacks and releases audio resources; native memory remains allocated for the process lifetime.
+Each new view starts in ORIG mode. FULL remains available for the current session.
+
+`background()` removes the frame callback and pauses native time and audio. `resume()` reanchors time and registers one callback chain. `close()` is idempotent: it stops callbacks, releases audio and shuts down the native session. An Exit request closes the session before finishing the activity, so a new activity can boot in the same process. Later lifecycle callbacks on the closed view are ignored.
 
 ### NativeBridge
 
@@ -42,7 +44,8 @@ Loads `libmusicworld.so` and exposes these JNI methods:
 
 | Method | Contract |
 | :--- | :--- |
-| `boot(image, filesFolder)` | Load the exact expanded image once per process; use the supplied private save directory. |
+| `boot(image, filesFolder)` | Load the exact expanded image for one live session; use the supplied private save directory. |
+| `shutdown()` | Close files, release mappings and reset session flags. Safe to repeat; saved files remain on disk. |
 | `stepWiseTick()` | Execute one normal WISE tick using monotonic time. |
 | `setPaused(paused)` | Freeze time or reanchor it after a pause. |
 | `step(ticks)` | Diagnostic stepping, limited to 100 synthetic 50 ms ticks per call. Not used by the view. |
@@ -160,7 +163,7 @@ Each record is `[operation, a, b, c, d]`. The queue holds 1,024 integers and dro
 
 Firmware paths are UTF-16. `filename()` sanitizes the final filename and places it under `files/native-saves/`. Files do not require shared-storage permissions.
 
-A 32-entry table holds file handles, with zero reserved for failure. Writes are flushed before returning. Native mappings and state persist for the process lifetime; `boot()` returns immediately if the RO mapping already exists.
+A 32-entry table holds file handles, with zero reserved for failure. Writes are flushed before returning. Mappings remain allocated until `shutdown()`. Only a currently live session makes `boot()` return without loading. Failed initialization releases partially allocated resources as well.
 
 ## Build tools
 
@@ -177,6 +180,15 @@ A 32-entry table holds file handles, with zero reserved for failure. Writes are 
 - Keep Java native declarations and JNI signatures synchronized.
 - Use `stepWiseTick()` for normal execution; reserve synthetic stepping for diagnostics.
 - Keep one Choreographer callback chain and serialize JNI calls on the UI thread.
+- Stop callbacks before shutting down native memory. Closed views must not touch a later session.
 - Keep touch coordinates consistent with the selected display transform.
 - Review addresses and hashes before replacing the executable.
 - Validate timing changes on a device at normal speed. Timing counters estimate original frame activity; they are not instruction traces.
+
+## Native lifecycle regression test
+
+```sh
+python3 tests/test_native_lifecycle.py
+```
+
+The host test compiles the production session destructor into a fixture and checks repeated cleanup, reallocation, saved-file preservation and partial initialization. It requires a C compiler (MSVC Build Tools with a Windows SDK on Windows). GitHub Actions runs it on Ubuntu. It does not execute ARM instructions or replace an Android device test.

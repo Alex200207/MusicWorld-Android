@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## 1.0.1 — 2026-12-07
+
+- Fix reopening the game after Exit while the Android process remains alive.
+- Release native session mappings, file handles and pending commands on exit without deleting saved progress.
+- Make repeated shutdown and activity cleanup safe.
+- Always start in ORIG display mode; FULL applies to the current session only.
+
 ## 1.0.0 — 2026-12-07
 
 Initial Android release.

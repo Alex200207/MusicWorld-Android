@@ -6,7 +6,7 @@
 
 An Android adaptation of Com2uS **Music World** from the LG Cookie Fresh GS290. It runs the original ARM executable with Android services for graphics, touch input, audio and storage.
 
-[Download APK](https://github.com/Alex200207/MusicWorld-Android/releases/download/v1.0.0/MusicWorld-debug.apk) · [Releases](https://github.com/Alex200207/MusicWorld-Android/releases) · [Technical guide](docs/CODE.md)
+[Download APK](https://github.com/Alex200207/MusicWorld-Android/releases/download/v1.0.1/MusicWorld-debug.apk) · [Releases](https://github.com/Alex200207/MusicWorld-Android/releases) · [Technical guide](docs/CODE.md)
 
 ## Compatibility
 
@@ -16,7 +16,7 @@ An Android adaptation of Com2uS **Music World** from the LG Cookie Fresh GS290. 
 | CPU support | 32-bit ARM applications (`armeabi-v7a`) |
 | Game language | English |
 | Reference device | Samsung Galaxy S21 Ultra, SM-G998U |
-| Current version | 1.0.0 |
+| Current version | 1.0.1 |
 
 Devices that only support 64-bit applications are not compatible. The downloadable APK is debug-signed and supports direct installation.
 
@@ -24,7 +24,7 @@ Devices that only support 64-bit applications are not compatible. The downloadab
 
 ### Download the APK
 
-1. Download **[MusicWorld-debug.apk](https://github.com/Alex200207/MusicWorld-Android/releases/download/v1.0.0/MusicWorld-debug.apk)** from the release.
+1. Download **[MusicWorld-debug.apk](https://github.com/Alex200207/MusicWorld-Android/releases/download/v1.0.1/MusicWorld-debug.apk)** from the release.
 2. Open the file on your phone.
 3. Allow installation from your file manager when prompted, then install and launch **Music World**.
 
@@ -60,7 +60,7 @@ The title screen and main menu include a display selector:
 - **FULL** fills the screen, scaling width and height independently.
 - **ORIG** preserves the original `240 × 378` aspect ratio.
 
-The display preference is saved automatically. Moving the app to the background pauses its clock and audio.
+The app always starts in **ORIG** mode. Selecting FULL affects the current session only. Moving the app to the background pauses its clock and audio.
 
 ## Build from source
 
