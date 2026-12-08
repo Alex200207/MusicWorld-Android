@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="72dp" android:height="78dp" android:gravity="center">
+        <bitmap android:src="@drawable/music_world_logo" android:gravity="fill" android:filter="false" />
+    </item>
+</layer-list>
