@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'world.music.recreation'
+    compileSdk 35
+    ndkVersion '27.1.12297006'
+    defaultConfig {
+        applicationId 'world.music.recreation'
+        minSdk 23
+        targetSdk 35
+        versionCode 3
+        versionName '1.0.0'
+        ndk { abiFilters 'armeabi-v7a' }
+    }
+    externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress += ['mid', 'wav'] }
+    buildTypes { release { minifyEnabled false } }
+}
