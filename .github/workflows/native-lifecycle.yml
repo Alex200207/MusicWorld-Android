@@ -1,0 +1,27 @@
+name: Native lifecycle regression
+
+on:
+  push:
+    paths:
+      - app/src/main/cpp/**
+      - tests/**
+      - .github/workflows/native-lifecycle.yml
+  pull_request:
+    paths:
+      - app/src/main/cpp/**
+      - tests/**
+      - .github/workflows/native-lifecycle.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Verify original resources
+        run: python3 tools/verify_assets.py
+      - name: Test native session cleanup
+        run: python3 tests/test_native_lifecycle.py
